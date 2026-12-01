@@ -1,0 +1,13 @@
+[package]
+name = "snowtrace"
+description = "Nix configuration intelligence engine: dependency graphs, option provenance, conflict analysis"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+rnix.workspace = true
+thiserror.workspace = true
