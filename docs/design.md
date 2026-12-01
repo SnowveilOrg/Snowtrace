@@ -58,18 +58,29 @@ Nix 配置的很多痛点不是写不出来，而是**难以理解最终形成�
 ### 3.2 求值探针层（增强）
 
 - **主机枚举**：`nix eval <flake>#nixosConfigurations --apply builtins.attrNames --json`（对 `homeConfigurations` 同理）
-- **probe 注入**：对 `nixosConfigurations.<host>` 使用 `extendModules` 注入 probe 模块，walk options 树，只抽取**叶子元数据**：
-  - `loc`（option 路径）、`files`、`default`、`highestPrio`、`isDefined`、`declarations`/`declarationPositions`
+- **probe 注入**：对 `nixosConfigurations.<host>` 使用 `extendModules` 注入 probe 模块（已验证可行），walk options 树，只抽取**叶子元数据**（白名单字段：`files`/`highestPrio`/`isDefined`/`typeName`/`declPos`）
   - **不抽取值本身**（值由静态层推导或按需惰性 eval 补）
-  - 不可序列化值（derivation/function）用 `builtins.typeOf` 占位
-- **实现方式**：`nix eval --json --apply '<expr>'`，expression 内联 probe 逻辑，无需向用户仓库写文件
-- **降级**：probe 失败（eval 错误、无网络、cross 架构）自动降级为纯静态模式，IR 中对应字段 `confidence` 降级标注
+  - **`definitions` 系列字段禁止触碰**——spike 证实其元素强制会引发逃逸 tryEval 的错误
+  - `default` 提取在 spike 中证实不稳定，v0.1 由静态层从源码提取 default 表达式
+- **实现方式**：`nix eval --impure --json --apply '<expr>'`（impure 是硬约束），expression 完全内联；三段式分块架构见 spike 结论
+- **降级**：probe 失败（eval 错误、无网络、cross 架构）自动降级为纯静态模式，IR 中对应字段 `confidence` 降级标注；单 host probe 失败不影响其他 host
 
-**Spike 任务（M0，阻塞实现)**：
+**Spike 结论（M0 已完成，2026-12-01，样本 athena-nix/live-image，15,661 叶子）**：
 
-1. probe 的 options walk 对真实大型配置的开销实测（目标：单主机 < 30s）
-2. options walk 中规避 uncatchable `throw` 的策略
-3. rnix 对真实世界 Nix 文件的容错率抽测（nixpkgs 抽样 100 个模块文件）
+1. ✅ probe 开销：叶子路径枚举 1.9s；全量物化 ~54s（6 并发分块）——超出 30s 目标但可接受，优化空间明确（批大小/并发调优）
+2. ✅ throw 规避策略已定型为**三段式架构**（单进程全量物化根本性不可行，毒 thunk 逃逸 tryEval）：
+   - pass 1：单 eval 进程枚举叶子路径（便宜、安全）
+   - pass 2：按 ~200 叶子/批并发物化，每批独立 `nix eval` 进程（进程是唯一能隔离毒 thunk 的边界）
+   - pass 3：失败批二分细化到单叶子，毒叶子标记 `eval_error` 不扩散
+3. ⏳ rnix 容错率抽测待 M1 脚手架后执行（需要 Rust 工具链）
+
+**已验证的硬性约束**（详见 `tests/probe/README.md`）：
+
+- probe 必须 `--impure`（真实配置 import 绝对路径是常态），probe 表达式必须完全内联
+- `definitions`/`definitionsWithLocations` 的元素**不可触碰**——强制即引发不可捕获错误（nixpkgs 常见毒 option：`hardware.nvidia.*`/`meta.maintainers`/`*.redis.host`）
+- 可用字段白名单：`files`/`highestPrio`/`isDefined`/`typeName`/`declPos`
+- host 级失败隔离必须（跨机器配置引用本机不存在的文件是常态）
+- 参考实现与复现用例：`tests/probe/chunked-probe.py`
 
 ### 3.3 GraphIR —— 核心数据契约
 
