@@ -88,7 +88,7 @@
               toolchain
               pkgs.statix
               pkgs.deadnix
-              pkgs.nixfmt-rfc-style
+              pkgs.nixfmt
               pkgs.nodejs
               pkgs.python3
             ];

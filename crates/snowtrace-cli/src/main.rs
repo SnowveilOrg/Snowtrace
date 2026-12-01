@@ -49,7 +49,9 @@ fn main() -> Result<()> {
             } else {
                 match snowtrace::probe::enumerate_hosts(&path) {
                     Ok(hosts) => println!("hosts: {}", hosts.join(", ")),
-                    Err(e) => println!("probe unavailable ({e}); static fallback not yet implemented"),
+                    Err(e) => {
+                        println!("probe unavailable ({e}); static fallback not yet implemented")
+                    }
                 }
             }
         }

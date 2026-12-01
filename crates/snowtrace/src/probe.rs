@@ -26,12 +26,7 @@ pub enum ProbeError {
 pub fn nix_eval_apply(flake_ref: &str, apply_expr: &str) -> Result<String, ProbeError> {
     let output = Command::new("nix")
         .args([
-            "eval",
-            "--impure",
-            flake_ref,
-            "--json",
-            "--apply",
-            apply_expr,
+            "eval", "--impure", flake_ref, "--json", "--apply", apply_expr,
         ])
         .output()?;
     if !output.status.success() {
