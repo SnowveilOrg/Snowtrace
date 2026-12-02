@@ -9,6 +9,7 @@ pub mod merge;
 pub mod module;
 pub mod parse;
 pub mod probe;
+pub mod report;
 
 pub use analyze::{
     analyze_path, analyze_path_with_opts, extract_flake_hosts, provenance, Provenance,

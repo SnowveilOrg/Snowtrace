@@ -33,6 +33,18 @@ enum Commands {
         #[arg(long)]
         eval: bool,
     },
+    /// Generate a self-contained single-file HTML report
+    Report {
+        /// Path to the flake directory
+        #[arg(long, default_value = ".")]
+        path: String,
+        /// Output file (default: snowtrace-report.html)
+        #[arg(short, long, default_value = "snowtrace-report.html")]
+        output: String,
+        /// Include evaluation probe (slower, evaluated confidence)
+        #[arg(long)]
+        eval: bool,
+    },
     /// Show module/host dependency graph
     Graph {
         /// Path to the flake directory
@@ -81,6 +93,16 @@ fn main() -> Result<()> {
             let (ir, _) = snowtrace::analyze_path_with_opts(std::path::Path::new(&path), eval)?;
             let prov = snowtrace::provenance(&ir, &option);
             print_provenance(&prov);
+        }
+        Commands::Report { path, output, eval } => {
+            let (ir, diagnostics) =
+                snowtrace::analyze_path_with_opts(std::path::Path::new(&path), eval)?;
+            let display_path = std::fs::canonicalize(&path)
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|_| path.clone());
+            let html = snowtrace::report::render_report(&ir, &diagnostics, &display_path);
+            std::fs::write(&output, html)?;
+            eprintln!("report written to {output}");
         }
         Commands::Graph { path, dot } => {
             let (ir, _) = snowtrace::analyze_path(std::path::Path::new(&path))?;
