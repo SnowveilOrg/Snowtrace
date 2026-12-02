@@ -44,14 +44,22 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
     match cli.command {
         Commands::Analyze { path, no_eval } => {
-            if no_eval {
-                println!("static-only analysis not yet implemented (M2)");
-            } else {
+            let (ir, diagnostics) = snowtrace::analyze_path(std::path::Path::new(&path))?;
+            if !diagnostics.unresolved_imports.is_empty() {
+                eprintln!(
+                    "unresolved imports: {}",
+                    diagnostics.unresolved_imports.len()
+                );
+            }
+            if !diagnostics.missing_files.is_empty() {
+                eprintln!("missing files: {}", diagnostics.missing_files.len());
+            }
+            let json = serde_json::to_string_pretty(&ir)?;
+            println!("{json}");
+            if !no_eval {
                 match snowtrace::probe::enumerate_hosts(&path) {
-                    Ok(hosts) => println!("hosts: {}", hosts.join(", ")),
-                    Err(e) => {
-                        println!("probe unavailable ({e}); static fallback not yet implemented")
-                    }
+                    Ok(hosts) => eprintln!("eval hosts: {}", hosts.join(", ")),
+                    Err(e) => eprintln!("probe unavailable, static-only results ({e})"),
                 }
             }
         }

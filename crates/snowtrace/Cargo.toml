@@ -12,3 +12,4 @@ serde_json.workspace = true
 rnix.workspace = true
 thiserror.workspace = true
 walkdir.workspace = true
+rowan.workspace = true

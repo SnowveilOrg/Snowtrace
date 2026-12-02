@@ -264,6 +264,7 @@ name = "snowtrace"
 version = "0.1.0"
 dependencies = [
  "rnix",
+ "rowan",
  "serde",
  "serde_json",
  "thiserror",
