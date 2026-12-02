@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.2.0](https://github.com/SnowveilOrg/Snowtrace/compare/snowtrace-cli-v0.1.0...snowtrace-cli-v0.2.0) (2026-12-02)
+## 0.1.0 (2026-12-02)
 
 
 ### Features

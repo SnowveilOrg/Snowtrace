@@ -1,4 +1,4 @@
 {
-  "crates/snowtrace": "0.2.0",
-  "crates/snowtrace-cli": "0.2.0"
+  "crates/snowtrace": "0.1.0",
+  "crates/snowtrace-cli": "0.1.0"
 }
