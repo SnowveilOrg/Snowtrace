@@ -44,7 +44,8 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
     match cli.command {
         Commands::Analyze { path, no_eval } => {
-            let (ir, diagnostics) = snowtrace::analyze_path(std::path::Path::new(&path))?;
+            let (ir, diagnostics) =
+                snowtrace::analyze_path_with_opts(std::path::Path::new(&path), !no_eval)?;
             if !diagnostics.unresolved_imports.is_empty() {
                 eprintln!(
                     "unresolved imports: {}",
@@ -54,14 +55,14 @@ fn main() -> Result<()> {
             if !diagnostics.missing_files.is_empty() {
                 eprintln!("missing files: {}", diagnostics.missing_files.len());
             }
+            for line in &diagnostics.probe_stats {
+                eprintln!("probe: {line}");
+            }
+            for line in &diagnostics.probe_warnings {
+                eprintln!("probe warning: {line}");
+            }
             let json = serde_json::to_string_pretty(&ir)?;
             println!("{json}");
-            if !no_eval {
-                match snowtrace::probe::enumerate_hosts(&path) {
-                    Ok(hosts) => eprintln!("eval hosts: {}", hosts.join(", ")),
-                    Err(e) => eprintln!("probe unavailable, static-only results ({e})"),
-                }
-            }
         }
         Commands::Why { option, .. } => {
             println!("provenance for {option}: not yet implemented (M2/M3)");

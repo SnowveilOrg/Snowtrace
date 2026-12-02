@@ -82,3 +82,41 @@ in {
 
 `chunked-probe.py` 保存完整的分块物化参考实现（Python 驱动版，
 Rust 实现时翻译为库代码）。
+
+---
+
+## M3 补充实验结论（Rust 移植时发现的新事实）
+
+Python spike 掩盖的三类批失败根因，Rust 移植时暴露（serde 类型校验是照妖镜）：
+
+1. **`declPos` 的 `line`/`file` 可为 `null`**
+   `p.line or 0` 只在属性**缺失**时生效,null 值原样通过。
+   Python 的 json 无类型校验所以从未暴露;Rust serde 反序列化整批失败,
+   导致批级联二分、无辜叶子被误标毒叶子(204 vs 真实 6)。
+   **教训:probe JSON 的所有字段都必须按可空处理。**
+
+2. **并行批的 flake fetch 锁竞争**
+   6 路并行 `nix eval` 同时 fetch 同一 `git+file://` input 时偶发
+   "fetching git input" 整批失败——基础设施问题而非叶子问题。
+   **对策:probe 前先用轻量 eval 预热缓存;偶发失败重试一次。**
+   毒 thunk 是确定性的,重试无额外损失。
+
+3. **串行递归二分是墙钟瓶颈**
+   200 叶批二分到单叶子需 8 轮 × ~4s ≈ 30s,且串行。
+   **对策:失败批对半切开后重新投入并行队列(迭代细化),
+   与其他批物化并行。**
+
+修正后全量验证(live-image):**15,655/15,661 叶子物化,6 毒叶子与
+spike 名单完全一致**(hardware.nvidia.gsp.enable / hardware.nvidia.open /
+meta.maintainers / services.dawarich.redis.host /
+services.immich.redis.host / services.nagios.cgiConfigFile),
+物化 ~81s。
+
+## 交叉验证语义发现（merge 层）
+
+- **同优先级定义不互相覆盖**:`system.stateVersion` 在两个模块同为
+  priority 100,probe 的 highestPrio=100,两者都是赢家——
+  NixOS merge 语义下同优先级定义对可合并类型合并,对不可合并类型报错。
+  winner 语义必须允许多个 true(同优先级时)。
+- winner mismatch(静态预测与 probe highestPrio 不一致)是**特性而非
+  缺陷**:它精确指出了静态层看不到的外部定义(nixpkgs 侧/inline 模块)。

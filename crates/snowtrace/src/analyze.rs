@@ -30,6 +30,15 @@ pub enum AnalyzeError {
 /// 流程:解析 flake.nix 提取 host 种子模块 → 沿 import 图递归加载
 /// → 提取事实 → 组装 IR。flake 不可解析时降级为启发式全扫描。
 pub fn analyze_path(root: &Path) -> Result<(GraphIr, Diagnostics), AnalyzeError> {
+    analyze_path_with_opts(root, false)
+}
+
+/// 完整分析入口。eval = true 时对每个可 probe 的宿主执行三段式 probe 并合并
+/// （失败宿主隔离:仅记录诊断,不影响其他宿主与静态结果）。
+pub fn analyze_path_with_opts(
+    root: &Path,
+    eval: bool,
+) -> Result<(GraphIr, Diagnostics), AnalyzeError> {
     let root = Analyzer::normalize(&root.canonicalize().unwrap_or_else(|_| root.to_path_buf()));
     let mut analyzer = Analyzer::new(root.clone());
 
@@ -83,8 +92,64 @@ pub fn analyze_path(root: &Path) -> Result<(GraphIr, Diagnostics), AnalyzeError>
         analyzer.load_seeds(&seed_paths);
     }
 
-    let ir = analyzer.build_ir(&hosts);
+    let mut ir = analyzer.build_ir(&hosts);
+
+    if eval {
+        run_probe_merge(&root, &mut ir, &hosts, &mut analyzer.diagnostics);
+    }
+
     Ok((ir, analyzer.diagnostics))
+}
+
+/// 对 hosts 逐宿主执行 probe 并合并。宿主失败隔离:eval 报错只记诊断,
+/// 该宿主保持静态结果,其余宿主不受影响（M0 结论:宿主级失败是常态,
+/// 如 runtime/student 缺失 /etc/nixos/hardware-configuration.nix）。
+fn run_probe_merge(
+    root: &Path,
+    ir: &mut GraphIr,
+    hosts: &BTreeMap<String, Vec<String>>,
+    diagnostics: &mut Diagnostics,
+) {
+    use crate::probe::probe_host;
+    let root_str = root.display().to_string();
+    for host in hosts.keys() {
+        // 宿主闭包:includes 边集合
+        let host_modules: std::collections::BTreeSet<String> = ir
+            .edges
+            .iter()
+            .filter(|e| e.kind == crate::ir::EdgeKind::Includes && e.from == *host)
+            .map(|e| e.to.clone())
+            .collect();
+        match probe_host(&root_str, host) {
+            Ok(probe) => {
+                let md = crate::merge::merge_probe(ir, host, &probe, &host_modules);
+                if !md.winner_mismatches.is_empty() {
+                    diagnostics.probe_warnings.push(format!(
+                        "{host}: {} winner mismatches (probe vs static)",
+                        md.winner_mismatches.len()
+                    ));
+                }
+                diagnostics.probe_stats.push(format!(
+                    "{host}: {} leaves, {} poisoned, enum {:.1}s + mat {:.1}s",
+                    probe.total_enumerated,
+                    probe.poisoned.len(),
+                    probe.enumerate_secs,
+                    probe.materialize_secs
+                ));
+                if !probe.poisoned.is_empty() {
+                    diagnostics.probe_warnings.push(format!(
+                        "{host}: poisoned leaves: {}",
+                        probe.poisoned.join(", ")
+                    ));
+                }
+            }
+            Err(e) => {
+                diagnostics
+                    .probe_warnings
+                    .push(format!("{host}: probe failed: {e}"));
+            }
+        }
+    }
 }
 
 fn is_path_text(text: &str) -> bool {
@@ -107,6 +172,10 @@ pub struct Diagnostics {
     pub missing_files: Vec<String>,
     /// 解析出语法错误的文件
     pub parse_errors: Vec<(String, usize)>,
+    /// probe 阶段的非致命警告(宿主失败/毒叶子/赢家交叉验证不一致)
+    pub probe_warnings: Vec<String>,
+    /// probe 阶段的统计信息(每宿主一行)
+    pub probe_stats: Vec<String>,
 }
 
 /// 单个模块文件的完整记录。

@@ -5,8 +5,9 @@
 
 pub mod analyze;
 pub mod ir;
+pub mod merge;
 pub mod module;
 pub mod parse;
 pub mod probe;
 
-pub use analyze::{analyze_path, extract_flake_hosts};
+pub use analyze::{analyze_path, analyze_path_with_opts, extract_flake_hosts};
