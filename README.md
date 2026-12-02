@@ -10,7 +10,7 @@ Nix 配置的很多问题不是写不出来，而是难以理解最终形成了�
 - **Module Impact**：修改某个模块会影响哪些主机、Package、配置项
 - **Configuration Graph**：将整个系统可视化为可交互的关系图
 
-> 项目处于设计/早期开发阶段。设计方案见 [`docs/design.md`](./docs/design.md)，开发约定见 [`AGENTS.md`](./AGENTS.md)。
+> v0.1 已可用：`analyze` / `why` / `graph` / `report` 全部实现。设计方案见 [`docs/design.md`](./docs/design.md)，开发约定见 [`AGENTS.md`](./AGENTS.md)。
 
 ## 安装
 
@@ -18,14 +18,26 @@ Nix 配置的很多问题不是写不出来，而是难以理解最终形成了�
 nix run github:SnowveilOrg/Snowtrace -- --help
 ```
 
-## 使用（目标形态）
+## 使用
 
 ```bash
-snowtrace analyze              # 构建配置依赖模型
-snowtrace why services.nginx.enable   # 这个 option 为什么是这个值？
-snowtrace graph --host myhost  # 模块依赖图
-snowtrace report               # 生成单文件 HTML 交互报告
+snowtrace analyze [path]              # 构建配置依赖模型(GraphIR JSON;--no-eval 纯静态)
+snowtrace why services.nginx.enable   # 这个 option 为什么是这个值?(--eval 启用 probe 交叉验证)
+snowtrace graph [--dot]               # 模块/主机依赖图(文本或 Graphviz DOT)
+snowtrace report [-o out.html]        # 生成单文件自包含 HTML 报告
 ```
+
+`why` 输出形态:
+
+```text
+定义点:
+  赢家          prio=50   hosts/myhost/default.nix:4
+  败者(被覆盖)   prio=100  modules/webserver.nix:16
+  败者(被覆盖)   prio=1000 modules/defaults.nix:4
+```
+
+核心差异化:被 `mkForce`/`mkOverride` 压掉的**败者定义**在 NixOS 模块系统 merge 后消失,
+`nixos-option`/`definitionsWithLocations` 无法提供——Snowtrace 静态层完整重建 override 链。
 
 ## 与 Snowveil 生态的关系
 

@@ -187,12 +187,19 @@ services.nginx.enable = true
 
 | 里程碑 | 内容 |
 | ------ | ---- |
-| M0 | 技术 spike：probe 开销实测 / throw 规避 / rnix 容错抽测（阻塞所有后续） |
-| M1 | 仓库脚手架：flake.nix、Cargo workspace（lib+bin）、CI 全绿 |
-| M2 | 静态分析层：rnix 解析 + import 图 + 定义点提取 |
-| M3 | 求值探针层 + IR 合并 + confidence 标注 |
-| M4 | CLI：`analyze` / `why` / `graph` → **v0.1 发布** |
+| M0 | 技术 spike：probe 开销实测 / throw 规避 / rnix 容错抽测（阻塞所有后续）✅ |
+| M1 | 仓库脚手架：flake.nix、Cargo workspace（lib+bin）、CI 全绿 ✅ |
+| M2 | 静态分析层：rnix 解析 + import 图 + 定义点提取 ✅ |
+| M3 | 求值探针层 + IR 合并 + confidence 标注 ✅（新增三个 spike 未暴露事实，见 `tests/probe/README.md`） |
+| M4 | CLI：`analyze` / `why` / `graph` + 单文件 HTML 报告 ✅ → **v0.1 发布** |
 | M5+ | 按路线图迭代；sv-cli 接入在 v0.1 稳定后启动 |
+
+### v0.1 实测数据（athena-nix live-image）
+
+- probe: 15,661 叶子枚举 1.9s，物化 ~81s（6 并发/批 200），毒叶子 6 个与 spike 名单一致
+- 静态层: 66 模块闭包 / 199 options / 270 defines / 127 includes 边
+- 合并后: 224 边升级 evaluated，138 个 nixpkgs 声明位置补充入 IR
+- winner 语义修正：同优先级并列皆为赢家（merge 语义），v0.2 再做条件互斥冲突分析
 
 ### 仓库结构（目标形态）
 
