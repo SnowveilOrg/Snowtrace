@@ -1,0 +1,23 @@
+# snowtrace CLI 用户交互字符串（简体中文）
+why:
+  title: "溯源:{option}"
+  winner: "赢家"
+  loser: "败者(被覆盖)"
+  unknown: "未定(纯静态)"
+  priority_note: "priority 数值越小越优先(mkForce=50,裸赋值=100,mkDefault=1000)"
+  definitions: "定义点:"
+  declarations: "声明于:"
+  referenced_by: "被引用:"
+  condition: "条件"
+  no_definitions: "未找到 {option} 的定义"
+  not_declared: "不在分析范围内声明"
+graph:
+  title: "依赖图"
+  modules: "模块"
+  hosts: "宿主"
+  edges: "边"
+analyze:
+  unresolved_imports: "无法解析的 imports: {count}"
+  missing_files: "缺失文件: {count}"
+  probe_warning: "probe 警告: {msg}"
+  probe_stats: "probe: {msg}"

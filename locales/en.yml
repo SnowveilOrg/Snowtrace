@@ -1,0 +1,23 @@
+# snowtrace CLI user-facing strings (English, fallback locale)
+why:
+  title: "Provenance: {option}"
+  winner: "winner"
+  loser: "loser (overridden)"
+  unknown: "undetermined (static-only)"
+  priority_note: "lower priority number wins (mkForce=50, bare=100, mkDefault=1000)"
+  definitions: "Definitions:"
+  declarations: "Declared in:"
+  referenced_by: "Referenced by:"
+  condition: "condition"
+  no_definitions: "no definitions found for {option}"
+  not_declared: "not declared in analyzed scope"
+graph:
+  title: "Dependency graph"
+  modules: "modules"
+  hosts: "hosts"
+  edges: "edges"
+analyze:
+  unresolved_imports: "unresolved imports: {count}"
+  missing_files: "missing files: {count}"
+  probe_warning: "probe warning: {msg}"
+  probe_stats: "probe: {msg}"

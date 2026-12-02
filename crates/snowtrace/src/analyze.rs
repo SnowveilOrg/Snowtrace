@@ -507,7 +507,6 @@ impl Analyzer {
                 .filter(|(_, d)| d.2 == min_prio)
                 .map(|(i, _)| i)
                 .collect();
-            let unique_winner = winners.len() == 1;
             for (i, (module, pos, prio, conds, _value)) in defs.iter().enumerate() {
                 ir.edges.push(Edge {
                     kind: EdgeKind::Defines,
@@ -516,8 +515,10 @@ impl Analyzer {
                     span: Some(self.span(module, *pos)),
                     priority: Some(*prio),
                     condition_raw: conds.first().cloned(),
-                    // 静态预测:唯一最低 priority 是赢家;并列则都不是
-                    winner: Some(unique_winner && winners.contains(&i)),
+                    // 静态预测:最低 priority 者是赢家;同优先级并列则都是赢家
+                    // (与 NixOS merge 语义一致——同优先级定义不互相覆盖,
+                    // 对可合并类型合并,不可合并类型报错。merge 层 probe 同规则)
+                    winner: Some(winners.contains(&i)),
                     confidence: Some(Confidence::Static),
                     conditional: None,
                 });
@@ -706,4 +707,80 @@ fn decompose_apply_for_flake(expr: &rnix::ast::Expr) -> Option<(String, Vec<rnix
         _ => return None,
     };
     Some((name, args))
+}
+
+/// 单个 option 的 provenance 视图（why 命令的核心数据）。
+/// 库级查询逻辑：CLI/HTML 报告只做呈现,不重复实现排序与筛选。
+#[derive(Debug)]
+pub struct Provenance {
+    pub option: String,
+    /// 全部定义点,按 priority 升序(数值小者先,赢家在前)。
+    pub definitions: Vec<DefinitionView>,
+    /// 声明点(mkOption 位置)
+    pub declarations: Vec<(String, Option<crate::ir::Span>)>,
+    /// 引用此 option 的模块(反向 references 边)
+    pub referenced_by: Vec<String>,
+    /// option 节点元数据(type/default/confidence)
+    pub node: Option<crate::ir::OptionNode>,
+}
+
+#[derive(Debug)]
+pub struct DefinitionView {
+    pub module: String,
+    pub priority: Option<u32>,
+    pub winner: Option<bool>,
+    pub condition: Option<String>,
+    pub span: Option<crate::ir::Span>,
+    pub confidence: Option<crate::ir::Confidence>,
+}
+
+/// 从 IR 提取单个 option 的 provenance。
+/// host 过滤暂不支持边级归属(v0.1 无 per-host IR 分离),调用方在宿主级
+/// 分析产物上调用即可获得宿主视角。
+pub fn provenance(ir: &GraphIr, option: &str) -> Provenance {
+    let mut definitions: Vec<DefinitionView> = ir
+        .edges
+        .iter()
+        .filter(|e| e.kind == crate::ir::EdgeKind::Defines && e.to == option)
+        .map(|e| DefinitionView {
+            module: e.from.clone(),
+            priority: e.priority,
+            winner: e.winner,
+            condition: e.condition_raw.clone(),
+            span: e.span.clone(),
+            confidence: e.confidence,
+        })
+        .collect();
+    // 赢家在前,其后按 priority 升序,同优先级按模块名稳定排序
+    definitions.sort_by(|a, b| {
+        let aw = a.winner == Some(true);
+        let bw = b.winner == Some(true);
+        bw.cmp(&aw)
+            .then(a.priority.cmp(&b.priority))
+            .then(a.module.cmp(&b.module))
+    });
+
+    let declarations: Vec<(String, Option<crate::ir::Span>)> = ir
+        .edges
+        .iter()
+        .filter(|e| e.kind == crate::ir::EdgeKind::Declares && e.to == option)
+        .map(|e| (e.from.clone(), e.span.clone()))
+        .collect();
+
+    let mut referenced_by: Vec<String> = ir
+        .edges
+        .iter()
+        .filter(|e| e.kind == crate::ir::EdgeKind::References && e.to == option)
+        .map(|e| e.from.clone())
+        .collect();
+    referenced_by.sort();
+    referenced_by.dedup();
+
+    Provenance {
+        option: option.to_string(),
+        definitions,
+        declarations,
+        referenced_by,
+        node: ir.nodes.options.get(option).cloned(),
+    }
 }
